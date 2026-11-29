@@ -16,6 +16,15 @@ const keys = require('./keys');
 const netguard = require('./netguard');
 const pluginState = require('./plugin-state');
 const HTTP_TIMEOUT_MS = 120_000;
+// Host API 2: ctx.http({ timeout }) - seconds one call may wait for its answer, 1 to 900 (default
+// 120), for a slow service (a long AI answer). The firing's own limit still applies.
+const HTTP_TIMEOUT_MAX_S = 900;
+function httpWaitMs(timeout, hostApi) {
+  if (timeout == null || (hostApi || 0) < 2) return HTTP_TIMEOUT_MS;
+  const s = Number(timeout);
+  if (!Number.isFinite(s) || s <= 0) throw new Error('ctx.http: timeout is a number of seconds, 1 to ' + HTTP_TIMEOUT_MAX_S);
+  return Math.round(Math.min(HTTP_TIMEOUT_MAX_S, Math.max(1, s)) * 1000);
+}
 const HTTP_MAX_BYTES = 40 * 1024 * 1024;
 // The few response headers a node may read (ctx.http's "headers"): which provider served a call, the
 // compute it used, rate limits. Never a cookie, never anything that could carry a secret.
@@ -346,7 +355,7 @@ function runPlugin(plugin, { inputs, settings, keySlots, title, signal, onProgre
       },
       // ctx.http: the plugin's only way to the internet. The host adds the key of a declared slot
       // (the plugin never sees it) and sends through the network guard.
-      async http({ slot, method = 'GET', url, headers = {}, json, body, form, asFile }) {
+      async http({ slot, method = 'GET', url, headers = {}, json, body, form, asFile, timeout }) {
         if (plugin.hostApi < 1) throw new Error('ctx.http needs "hostApi": 1 in the manifest');
         let u; try { u = new URL(String(url)); } catch { throw new Error('ctx.http: not a valid address'); }
         if (u.protocol !== 'https:') throw new Error('ctx.http: https addresses only');
@@ -402,7 +411,8 @@ function runPlugin(plugin, { inputs, settings, keySlots, title, signal, onProgre
         if (typeof init.body === 'string' && init.body.length > HTTP_MAX_BYTES) throw new Error('ctx.http: request over 40 MB');
         if (asFile && plugin.capabilities.files !== 'readwrite') throw new Error('ctx.http asFile needs "capabilities": { "files": "readwrite" }');
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), HTTP_TIMEOUT_MS);
+        const waitMs = httpWaitMs(timeout, plugin.hostApi);
+        const timer = setTimeout(() => ctrl.abort(), waitMs);
         const stop = () => ctrl.abort();
         signal && signal.addEventListener('abort', stop, { once: true });
         try {
@@ -423,7 +433,7 @@ function runPlugin(plugin, { inputs, settings, keySlots, title, signal, onProgre
           return { status: res.status, ok: res.ok, headers: readableHeaders(res.headers), json: parsed, text: parsed === undefined ? text.slice(0, 1_000_000) : undefined };
         } catch (e) {
           if (e instanceof netguard.Blocked) throw e;
-          if (ctrl.signal.aborted) throw new Error(signal && signal.aborted ? 'Stopped' : `ctx.http: no answer from ${u.hostname} after ${HTTP_TIMEOUT_MS / 1000} s`);
+          if (ctrl.signal.aborted) throw new Error(signal && signal.aborted ? 'Stopped' : `ctx.http: no answer from ${u.hostname} after ${Math.round(waitMs / 1000)} s`);
           throw new Error(`ctx.http: ${e.message}`);
         } finally { clearTimeout(timer); signal && signal.removeEventListener('abort', stop); }
       },

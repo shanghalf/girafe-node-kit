@@ -21,6 +21,7 @@ const fake = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ code: 0, data: { file_token: body.includes(Buffer.from('PNGDATA')) ? 'tok-ok' : 'tok-bad' } }));
     }
+    if (req.url === '/v3/slow') { setTimeout(() => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":1}'); }, 1500); return; }
     if (req.url === '/v3/dl/model.glb') { res.writeHead(200, { 'content-type': 'application/octet-stream' }); return res.end(GLB); }
     res.writeHead(404); res.end();
   });
@@ -51,6 +52,12 @@ test.before(async () => {
     let refused = null;
     try { await ctx.files.fromUrl('https://evil.example.com/x.glb'); } catch (e) { refused = e.message; }
     return { count: st.count, token: up.json.data.file_token, model, refused };
+  } };`);
+  plugin('waits', { limits: { seconds: 30 }, capabilities: { network: ['openapi.tripo3d.ai'] } }, `module.exports = { async run(ctx) {
+    let short = null; try { await ctx.http({ url: 'https://openapi.tripo3d.ai/v3/slow', timeout: 1 }); } catch (e) { short = e.message; }
+    const long = await ctx.http({ url: 'https://openapi.tripo3d.ai/v3/slow', timeout: 10 });
+    let bad = null; try { await ctx.http({ url: 'https://openapi.tripo3d.ai/v3/slow', timeout: 'soon' }); } catch (e) { bad = e.message; }
+    return { short, long: long.json, bad };
   } };`);
   plugin('slow', { limits: { seconds: 1 } }, `module.exports = { async run() { await new Promise((r) => setTimeout(r, 3000)); return 'late'; } };`);
 });
@@ -86,6 +93,14 @@ test('state, forms, downloads and the key slot work together', async () => {
 
 test('the time limit comes from the manifest', async () => {
   await assert.rejects(plugins.runPlugin(plugins.getPlugin('slow'), { inputs: {}, nodeId: 'x' }), /longer than 1 s/);
+});
+
+test('ctx.http timeout: a call may wait longer, or shorter, than the default', async () => {
+  const r = await plugins.runPlugin(plugins.getPlugin('waits'), { inputs: {}, nodeId: 'w' });
+  const v = JSON.parse(r.outputs[0].value);
+  assert.match(v.short, /no answer from .* after 1 s/);
+  assert.deepEqual(v.long, { ok: 1 });
+  assert.match(v.bad, /timeout is a number of seconds/);
 });
 
 test('manifest rules for host API 2', () => {

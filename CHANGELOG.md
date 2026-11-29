@@ -3,6 +3,13 @@
 The kit simulates a given GIRAFE release and host API. When either changes, it's noted here
 with what plugin authors need to do.
 
+## 0.14.6 (2026-11-29)
+
+**A call can wait longer.** `ctx.http({ ..., timeout: 600 })`: seconds one call may wait for its
+answer, 1 to 900 (default 120), for a service that answers slowly - a long AI answer written in one
+go. The firing's own `limits.seconds` still applies. Same in GIRAFE 0.128.0. Nothing to change in
+existing nodes.
+
 ## 0.14.5 (2026-11-27)
 
 **Response headers, and a line under a select.** `ctx.http` answers now carry `headers`: the few a

@@ -1,9 +1,9 @@
 // What this kit pretends to be. GIRAFE moves on; when it does, these numbers move with it
 // and the kit tells plugin authors what changed (see CHANGELOG.md).
 module.exports = {
-  KIT_VERSION: '0.14.5',
+  KIT_VERSION: '0.14.6',
   // The GIRAFE release this kit simulates. Plugins declare the oldest one they work with.
-  GIRAFE_VERSION: '0.124.2',
+  GIRAFE_VERSION: '0.128.0',
   // The host API version: the contract between GIRAFE and a plugin node.
   // A plugin's manifest names the one it was written for ("hostApi": 1).
   // 1 added key slots and ctx.http. Nodes written for an older one keep running while it is listed
