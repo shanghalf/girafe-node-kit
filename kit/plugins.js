@@ -357,6 +357,9 @@ function runPlugin(plugin, { inputs, settings, keySlots, title, signal, onProgre
       // (the plugin never sees it) and sends through the network guard.
       async http({ slot, method = 'GET', url, headers = {}, json, body, form, asFile, timeout }) {
         if (plugin.hostApi < 1) throw new Error('ctx.http needs "hostApi": 1 in the manifest');
+        // "{account}": on GIRAFE, the account its Key bank saved with a Cloudflare token that can't
+        // list its own account. The kit keeps no account with a key, so it says where to fix it.
+        if (String(url).includes('{account}')) throw new Error('This Cloudflare token does not say which account it belongs to. The kit cannot fill it in: make a token that can list its account (permission Account › Account Settings › Read), or run the node in GIRAFE, whose Key bank keeps the account with the token.');
         let u; try { u = new URL(String(url)); } catch { throw new Error('ctx.http: not a valid address'); }
         if (u.protocol !== 'https:') throw new Error('ctx.http: https addresses only');
         if (!hostAllowed(plugin.capabilities, u.hostname)) throw new Error(`ctx.http: ${u.hostname} is not in the manifest's "network" list`);
